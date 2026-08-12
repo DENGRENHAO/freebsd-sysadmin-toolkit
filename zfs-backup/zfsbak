@@ -1,0 +1,212 @@
+#!/bin/sh -x
+
+exit_abnormal() {                         
+  echo "Usage:
+- create: zfsbak DATASET [ROTATION_CNT]
+- list: zfsbak -l|--list [DATASET|ID|DATASET ID]
+- delete: zfsbak -d|--delete [DATASET|ID|DATASET ID...]
+- export: zfsbak -e|--export DATASET [ID]
+- import: zfsbak -i|--import FILENAME DATASET"
+  exit 1
+}
+[ $# -eq 0 ] && exit_abnormal
+
+ARGS=$(getopt -o l::d::e::i:: -l list::,delete::,export::,import:: -- "$@")
+if [ $? -ne 0 ]; then
+	exit_abnormal
+fi
+
+#eval set -- "$ARGS"
+
+while true; do
+	case "$1" in 
+		-l|--list)
+			zfs list -t snapshot > zfs_stderr 2>&1
+			ret=$(cat zfs_stderr | grep "no datasets available")
+			if [ "$ret" ]; then 
+				echo -e "ID\tDATASET\tTIME"
+				shift
+				break
+			fi
+			if echo "$2" | grep -qE '^[0-9]+$'; then
+				echo -e "ID\tDATASET\tTIME"
+				zfs list -t snapshot | grep -v ^NAME | awk '{print $1}' | sort -t '@' -k 2 > temp
+				i=1
+				cat temp | while read line; do
+					dataset=${line%@*}
+					time=${line#*@}
+					if [ "$i" -eq $2 ]; then
+						echo -e "$i\t$dataset\t$time"
+					fi
+					i=$((i+1))
+				done
+				shift 2
+			elif [ -n "$2" ] && echo "$2" | grep -qE '^[^-]'; then
+				if echo "$3" | grep -qE '^[0-9]+$'; then
+					echo -e "ID\tDATASET\tTIME"
+					zfs list -t snapshot | grep "^$2@" | awk '{print $1}' | sort -t '@' -k 2 > temp
+					i=1
+					cat temp | while read line; do
+						dataset=${line%@*}
+						time=${line#*@}
+						if [ "$i" -eq $3 ]; then
+							echo -e "$i\t$dataset\t$time"
+						fi
+						i=$((i+1))
+					done
+					shift
+				else
+					echo -e "ID\tDATASET\tTIME"
+					zfs list -t snapshot | grep "^$2@" | awk '{print $1}' | sort -t '@' -k 2 > temp
+					i=1
+					cat temp | while read line; do
+						dataset=${line%@*}
+						time=${line#*@}
+						echo -e "$i\t$dataset\t$time"
+						i=$((i+1))
+					done
+				fi
+				shift 2
+			else
+				echo -e "ID\tDATASET\tTIME"
+				zfs list -t snapshot | grep -v ^NAME | awk '{print $1}' | sort -t '@' -k 2 > temp
+				i=1
+				cat temp | while read line; do
+					dataset=${line%@*}
+					time=${line#*@}
+					echo -e "$i\t$dataset\t$time"
+					i=$((i+1))			
+				done
+				shift
+			fi
+			;;
+		-d|--delete)
+			zfs list -t snapshot > zfs_stderr 2>&1
+			ret=$(cat zfs_stderr | grep "no datasets available")
+			if [ "$ret" ]; then 
+				shift
+				break
+			fi
+			if echo "$2" | grep -qE '^[0-9]+$'; then
+				zfs list -t snapshot | grep -v ^NAME | awk '{print $1}' | sort -t '@' -k 2 > temp
+				i=1
+				cat temp | while read line; do
+					if [ "$i" -eq $2 ]; then
+						zfs destroy "$line"
+						echo "Destroy $line"
+					fi
+					i=$((i+1))
+				done
+				shift 2
+			elif [ -n "$2" ] && echo "$2" | grep -qE '^[^-]'; then
+				if echo "$3" | grep -qE '^[0-9]+$'; then
+					zfs list -t snapshot | grep "^$2@" | awk '{print $1}' | sort -t '@' -k 2 > temp
+					while echo "$3" | grep -qE '^[0-9]+$'; do
+						i=1
+						cat temp | while read line; do
+							if [ "$i" -eq $3 ]; then
+								zfs destroy "$line"
+								echo "Destroy $line"
+							fi
+							i=$((i+1))
+						done
+						shift
+					done
+					
+				else
+					zfs list -t snapshot | grep "^$2@" | awk '{print $1}' | sort -t '@' -k 2 > temp
+					i=1
+					cat temp | while read line; do
+						zfs destroy "$line"
+						echo "Destroy $line"
+						i=$((i+1))
+					done
+				fi
+				shift 2
+			else
+				zfs list -t snapshot | grep -v ^NAME | awk '{print $1}' | sort -t '@' -k 2 > temp
+				i=1
+				cat temp | while read line; do
+					zfs destroy "$line"
+					echo "Destroy $line"
+				done
+				shift
+			fi
+			;;
+		-e|--export)
+			zfs list -t snapshot > zfs_stderr 2>&1
+			ret=$(cat zfs_stderr | grep "no datasets available")
+			if [ "$ret" ]; then 
+				shift
+				break
+			fi
+			id=1
+			if [ -n "$3" ] && echo "$3" | grep -qE '^[0-9]+$'; then
+				id="$3"
+			fi	
+			zfs list -t snapshot | grep "^$2@" | awk '{print $1}' | sort -t '@' -k 2 > temp
+			i=1
+			cat temp | while read line; do
+			if [ "$i" -eq $id ]; then
+				tmp=$(echo "$line" | tr / _)
+				filename="${tmp}.zst"
+				zfs send "$line" | zstd -o "$filename" > /dev/null 2>&1
+				gpg -r "NYCU SA 2022 Judge (For homework only) <ta@nasa.cs.nctu.edu.tw>" -e "$filename" 
+				cp "$filename.gpg" /usr/home/judge
+				cp "$filename" /usr/home/judge
+				echo "Export $line to ~/$filename.gpg"
+			fi
+			i=$((i+1))
+			done
+			if [ -n "$3" ] && echo "$3" | grep -qE '^[0-9]+$'; then
+				shift
+			fi
+			shift 2
+			;;
+		-i|--import)
+			zfs create "$3"
+			subfolder="${3#*/}"
+			#mkdir "$subfolder"
+			dataset="$3"@`date +"%Y-%m-%d-%T"`
+			zstd -d -c "$2" | zfs recv -F "$dataset"
+			tmp="${2%.zst*}"
+			tmp2="mypool${tmp#*mypool}"
+			orig_dataset=$(echo "$tmp2" | tr _ /)
+			#zstd -d -c "$2" | zfs recv -F "${orig_dataset}"
+			echo "Import $2 to $3"	
+			shift 3
+			;;
+
+		-- )
+			shift
+			break
+			;;
+		*)
+			if [ -n "$1" ]; then
+				dataset="$1"
+				create_dataset="$dataset"@`date +"%Y-%m-%d-%T"`
+				zfs snapshot "$create_dataset"
+				echo "Snap $create_dataset"
+				rotation_cnt=12
+				if echo "$2" | grep -qE '^[0-9]+$'; then
+					rotation_cnt="$2"
+					shift
+				fi
+				while true; do
+					zfs list -t snapshot | grep "^$dataset@" > temp
+					if [ `sed -n '$=' temp` -gt "$rotation_cnt" ]; then
+						destroy_dataset=`awk -F" " '{print $1}' temp | head -n 1`
+						zfs destroy "$destroy_dataset"
+						echo "Destroy $destroy_dataset"
+					else
+						break
+					fi
+				done
+
+				shift
+			fi
+			break
+			;;
+	esac
+done
+
