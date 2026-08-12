@@ -1,0 +1,29 @@
+#!/bin/sh
+#
+
+# PROVIDE: ftp_watchd
+
+. /etc/rc.subr	
+
+name=ftp_watchd
+rcvar=ftp_watchd_enable
+
+#start_cmd="${name}_start"
+#stop_postcmd="${name}_stop"
+#
+#ftp_watchd_start()
+#{
+#	echo "ftp_watchd_started"
+#}
+#
+#ftp_watchd_stop()
+#{
+#	pid=$(cat /var/run/pure-uploadscript.pid)
+#	echo "Kill: $pid"
+#}
+
+command="/usr/local/sbin/pure-uploadscript"
+command_args="-B -r /usr/home/ftp/uploadscript.sh"
+
+load_rc_config $name
+run_rc_command "$1"
