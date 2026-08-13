@@ -33,4 +33,4 @@ ZFS administration (snapshots, send/recv, rotation), FreeBSD service scripting (
 
 ## Context
 
-Coursework for Computer System Administration (FreeBSD) at NYCU (Fall 2022). Cleaned up and documented for release.
+Coursework for Computer System Administration at NYCU (Fall 2022), taught by Prof. Meng-Hsun Tsai. Cleaned up and documented for release.
